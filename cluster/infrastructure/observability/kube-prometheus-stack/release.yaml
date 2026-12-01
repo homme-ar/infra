@@ -205,6 +205,12 @@ spec:
         - key: node-role.kubernetes.io/control-plane
           operator: Exists
           effect: NoSchedule
+        # NVR worker taint — otherwise the N100 node is not scraped at all
+        # (no node-exporter pod there, so no CPU/NVMe/GPU temps).
+        - key: dedicated
+          operator: Equal
+          value: nvr
+          effect: NoSchedule
       resources:
         requests:
           cpu: 50m
