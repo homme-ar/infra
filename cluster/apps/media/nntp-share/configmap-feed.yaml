@@ -27,9 +27,17 @@ data:
             return 204;
         }
 
-        # Only the Newznab API endpoint is exposed. It maps to the NZBGeek
-        # indexer feed (indexer id 1) of the in-cluster Prowlarr; search results
-        # and NZB downloads (t=get) are both served through this single route.
+        # Only the Newznab API endpoint and the NZB download links it emits are
+        # exposed. It maps to the NZBGeek indexer feed (indexer id 1) of the
+        # in-cluster Prowlarr; search results (t=search/caps) and NZB downloads
+        # (t=get) are both served through this single route.
+        #
+        # Prowlarr builds the absolute URLs it writes into the feed (<link> and
+        # <enclosure url>) from the Host/scheme of the request it receives.
+        # They MUST be forwarded as the public origin: with `$proxy_host` here
+        # Prowlarr emitted http://prowlarr.prowlarr.svc.cluster.local/... links,
+        # which do not resolve outside the cluster. Prowlarr honours the
+        # X-Forwarded-* headers (ForwardedHeaders middleware in Startup.cs).
         location = /api {
             if ($arg_apikey != "$${FRIEND_FEED_API_KEY}") {
                 return 401;
@@ -40,7 +48,44 @@ data:
                 set $proxy_args "$1apikey=$${PROWLARR_API_KEY}$2";
             }
             proxy_pass http://prowlarr.prowlarr.svc.cluster.local/api/v1/indexer/1/newznab?$proxy_args;
-            proxy_set_header Host $proxy_host;
+
+            proxy_set_header Host $host;
+            proxy_set_header X-Forwarded-Host $host;
+            # The public listener is HTTPS only (the Gateway's :80 listener is a
+            # bare redirect), so the client-facing scheme is always https.
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            # sub_filter cannot rewrite a compressed body; force identity.
+            proxy_set_header Accept-Encoding "";
+
+            # Prowlarr echoes the API key it received into the download links,
+            # so the feed would hand our real Prowlarr API key to the friend.
+            # Rewrite it back to the friend's own key: the secret stays out of
+            # the feed and the links authenticate against /1/download below.
+            sub_filter 'apikey=$${PROWLARR_API_KEY}' 'apikey=$${FRIEND_FEED_API_KEY}';
+            sub_filter_types application/rss+xml application/xml text/xml;
+            sub_filter_once off;
+        }
+
+        # NZB download links emitted in the feed are root-relative to Prowlarr
+        # (<public-origin>/1/download?...), NOT under /api, so they need their
+        # own route — without it every NZB download 404s. Pinned to indexer 1,
+        # the same single indexer /api exposes.
+        location = /1/download {
+            if ($arg_apikey != "$${FRIEND_FEED_API_KEY}") {
+                return 401;
+            }
+            # Swap the friend's key for the real Prowlarr API key.
+            set $proxy_args $args;
+            if ($args ~ ^(.*?)apikey=[^&]*(&.*)?$) {
+                set $proxy_args "$1apikey=$${PROWLARR_API_KEY}$2";
+            }
+            proxy_pass http://prowlarr.prowlarr.svc.cluster.local/1/download?$proxy_args;
+
+            proxy_set_header Host $host;
+            proxy_set_header X-Forwarded-Host $host;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         }
 
         location / {
