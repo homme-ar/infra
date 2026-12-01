@@ -1,0 +1,57 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: open-webui
+  namespace: open-webui
+  annotations:
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/href: "https://chat-apps.${CLUSTER_DOMAIN}"
+    gethomepage.dev/group: Tools
+    gethomepage.dev/weight: "40"
+    gethomepage.dev/name: Chat
+    gethomepage.dev/icon: open-webui.png
+    gethomepage.dev/description: Open WebUI chat over Ollama
+spec:
+  parentRefs:
+    - name: envoy-gateway
+      namespace: kube-system
+      sectionName: https
+  hostnames:
+    - "chat-apps.${CLUSTER_DOMAIN}"
+  rules:
+    - filters:
+        # Authelia authenticates the request and injects the Remote-* headers
+        # that the Open WebUI backend trusts (WEBUI_AUTH_TRUSTED_* in
+        # deployment.yaml). Requires the ReferenceGrant in the authelia
+        # namespace (see cluster/apps/platform/authelia/reference-grant-2.yaml).
+        - type: ExternalAuth
+          externalAuth:
+            backendRef:
+              group: ""
+              kind: Service
+              name: authelia
+              namespace: authelia
+              port: 80
+            protocol: HTTP
+            http:
+              path: /api/authz/ext-authz/
+              allowedHeaders:
+                - cookie
+                - authorization
+                - x-forwarded-proto
+                - x-forwarded-host
+                - x-forwarded-uri
+                - x-forwarded-for
+                - accept
+              allowedResponseHeaders:
+                - remote-user
+                - remote-groups
+                - remote-name
+                - remote-email
+      matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: open-webui
+          port: 80
