@@ -34,7 +34,7 @@ spec:
         # makes Chroma's SQLite DB read-only. Normalise ownership every start;
         # it is a no-op once the files are already root-owned.
         - name: fix-data-ownership
-          image: busybox:1.37
+          image: busybox:1.38
           command:
             - sh
             - -c
