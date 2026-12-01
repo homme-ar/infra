@@ -51,3 +51,9 @@ configMapGenerator:
     options:
       labels:
         grafana_dashboard: "1"
+      # The JSON uses Grafana's own ${nodename} variable for the repeated row
+      # title. Flux post-build runs envsubst in strict mode and would abort on
+      # it, so substitution is disabled for this ConfigMap only (it needs no
+      # cluster variables).
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
