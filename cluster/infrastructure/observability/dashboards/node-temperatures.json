@@ -163,7 +163,7 @@
           "type": "prometheus"
         },
           "exemplar": true,
-          "expr": "(node_hwmon_temp_celsius{instance=\"$instance\"} > 0) * on (instance, chip) group_left (chip_name) node_hwmon_chip_names",
+          "expr": "(node_hwmon_temp_celsius{instance=\"$instance\"} > 0) * on (instance, chip) group_left (chip_name) max by (instance, chip, chip_name) (node_hwmon_chip_names)",
           "instant": false,
           "interval": "",
           "intervalFactor": 3,
