@@ -20,13 +20,12 @@ spec:
         app.kubernetes.io/name: open-webui
     spec:
       securityContext:
-        # The upstream image defaults to UID 0, but the app only writes under
-        # /app/backend/data (the PVC). fsGroup makes that directory writable by
-        # the non-root user below.
-        runAsNonRoot: true
-        runAsUser: 1000
-        runAsGroup: 1000
-        fsGroup: 1000
+        # Deliberate exception to the non-root pod convention: the published
+        # image is built with UID 0 and re-writes its branding assets under
+        # /app/backend/open_webui/static at startup, so an arbitrary UID fails
+        # with EACCES (upstream only supports non-root via a custom build with
+        # USE_PERMISSION_HARDENING=true). The container still has no
+        # capabilities, no privilege escalation and the default seccomp profile.
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -66,6 +65,11 @@ spec:
             # header, i.e. from an Authelia-authenticated session.
             - name: ENABLE_SIGNUP
               value: "false"
+            # The image default is '*' (logged as a production warning) because
+            # the UI is also served on other origins in some setups; here the
+            # only origin is the HTTPS hostname above.
+            - name: CORS_ALLOW_ORIGIN
+              value: https://chat-apps.${CLUSTER_DOMAIN}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
