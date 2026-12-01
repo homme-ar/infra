@@ -7,6 +7,8 @@
 #   adguard.json  https://github.com/henrywhitaker3/adguard-exporter
 #   renovate.json https://github.com/raffis/renovate-metrics (grafana/dashboard.json)
 #   dcgm.json     https://grafana.com/grafana/dashboards/12239 (NVIDIA DCGM exporter)
+#   node-temperatures.json https://grafana.com/grafana/dashboards/22254
+#                 (node-exporter hwmon/thermal sensors, one row per node)
 # Datasources in the JSON are normalized to {"type": "prometheus"} so they
 # resolve to the default Prometheus datasource at runtime.
 apiVersion: kustomize.config.k8s.io/v1beta1
@@ -40,6 +42,12 @@ configMapGenerator:
   - name: grafana-dashboard-dcgm
     files:
       - dcgm.json
+    options:
+      labels:
+        grafana_dashboard: "1"
+  - name: grafana-dashboard-node-temperatures
+    files:
+      - node-temperatures.json
     options:
       labels:
         grafana_dashboard: "1"
