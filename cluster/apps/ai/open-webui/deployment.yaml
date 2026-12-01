@@ -28,6 +28,20 @@ spec:
         # capabilities, no privilege escalation and the default seccomp profile.
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        # Root in this container has no CAP_DAC_OVERRIDE (capabilities are
+        # dropped below), so any file left on the volume by a different UID
+        # makes Chroma's SQLite DB read-only. Normalise ownership every start;
+        # it is a no-op once the files are already root-owned.
+        - name: fix-data-ownership
+          image: busybox:1.37
+          command:
+            - sh
+            - -c
+            - chown -R 0:0 /data
+          volumeMounts:
+            - name: data
+              mountPath: /data
       containers:
         - name: open-webui
           image: ghcr.io/open-webui/open-webui:v0.13.5
