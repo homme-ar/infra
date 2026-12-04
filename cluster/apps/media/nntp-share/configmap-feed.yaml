@@ -19,9 +19,12 @@ data:
         listen 8080;
         server_name _;
 
-        # Required because proxy_pass below contains a variable ($proxy_args),
-        # which makes nginx resolve the upstream hostname at runtime.
-        resolver 10.96.0.10 valid=30s; # kube-dns (CoreDNS) ClusterIP
+        # Required because proxy_pass below contains variables, which makes
+        # nginx resolve the upstream hostnames at runtime — the in-cluster
+        # Prowlarr and, for NZB downloads, the public indexer host. The cluster
+        # is IPv4-only (Cilium `enable-ipv6: false`), so never try the AAAA
+        # records the indexer also publishes.
+        resolver 10.96.0.10 valid=30s ipv6=off; # kube-dns (CoreDNS) ClusterIP
 
         location = /healthz {
             return 204;
@@ -71,6 +74,15 @@ data:
         # (<public-origin>/1/download?...), NOT under /api, so they need their
         # own route — without it every NZB download 404s. Pinned to indexer 1,
         # the same single indexer /api exposes.
+        #
+        # Prowlarr never proxies a Usenet NZB: it answers with a permanent
+        # redirect to the indexer (Redirect is mandatory for Usenet indexers
+        # and cannot be turned off). That redirect carries the indexer's own
+        # API key, and the indexer binds that key to the IP it sees — so letting
+        # the friend's client follow it makes NZBGeek answer "103 - IP Address
+        # <his> Not Approved" and leaks our key in the Location header.
+        # Intercept it and fetch the NZB here instead: the request then reaches
+        # NZBGeek from the cluster egress IP, exactly like searches do.
         location = /1/download {
             if ($arg_apikey != "$${FRIEND_FEED_API_KEY}") {
                 return 401;
@@ -86,6 +98,42 @@ data:
             proxy_set_header X-Forwarded-Host $host;
             proxy_set_header X-Forwarded-Proto https;
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_intercept_errors on;
+            error_page 301 302 303 307 308 = @fetch_nzb;
+        }
+
+        # Second hop: fetch the NZB from the URL Prowlarr redirected to.
+        location @fetch_nzb {
+            # $upstream_http_location has to be copied in the rewrite phase:
+            # starting the second upstream request resets the response headers
+            # of the first one.
+            set $nzb_url $upstream_http_location;
+            set $nzb_origin_host "";
+            if ($nzb_url ~ "^https?://([^/]+)") {
+                set $nzb_origin_host $1;
+            }
+            if ($nzb_origin_host = "") {
+                return 502;
+            }
+
+            # nginx takes the TLS server name (SNI) from this URL's host; the
+            # indexer sits behind Cloudflare and needs it for the vhost.
+            proxy_pass $nzb_url;
+            proxy_ssl_server_name on;
+            proxy_set_header Host $nzb_origin_host;
+            proxy_set_header Accept-Encoding "";
+            # Hand the indexer our IP only: a forwarded client address could
+            # make it apply its per-IP checks to the friend's address again.
+            proxy_set_header X-Forwarded-For "";
+            # A redirect here would expose the indexer key to the client (and
+            # fail on his IP anyway), so fail the download instead.
+            proxy_intercept_errors on;
+            error_page 301 302 303 307 308 = @nzb_redirect_failed;
+        }
+
+        location @nzb_redirect_failed {
+            return 502 "Indexer answered with an unexpected redirect\n";
         }
 
         location / {

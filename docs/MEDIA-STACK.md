@@ -123,6 +123,34 @@ kubectl exec -n sonarr deploy/sonarr -- ls -li /data/media/tv/<series>/
 
 Identical inode numbers with a link count > 1 mean the import was a hardlink, not a copy.
 
+## Friend share (NZB feed + NNTP proxy)
+
+`cluster/apps/media/nntp-share/` gives one external friend read access to the
+usenet side without an account on any of our services:
+
+- **NZB feed** at `nzbindex-apps.${CLUSTER_DOMAIN}` (public, deliberately not
+  behind Authelia — API clients cannot do SSO). An nginx `feed-proxy` accepts
+  only the friend's own feed key (`FRIEND_FEED_API_KEY`), swaps it for the real
+  Prowlarr key, and exposes exactly one indexer: `1` (NZBGeek), both search
+  (`/api`) and downloads (`/1/download`). Authentication is the feed key, so
+  his IP changing is irrelevant: the only address the indexer sees is ours,
+  the one our own `*arr` apps already use.
+- **NZB downloads are fetched by the proxy, not by his client.** Prowlarr
+  *always* answers a Usenet grab with a 301 to the indexer (`Redirect` is
+  mandatory for Usenet indexers and cannot be disabled in the UI). That
+  redirect embeds NZBGeek's own API key, which NZBGeek binds to our egress IP —
+  so a client following it from another address gets
+  `103 - IP Address <his> Not Approved`. The proxy intercepts the 301 and
+  downloads the NZB itself (the fetch therefore leaves from the cluster IP,
+  like searches), and never hands the indexer key to the client.
+- **NNTP proxy** at `nntp.${CLUSTER_DOMAIN}:563` (dedicated Cilium L2
+  LoadBalancer IP, port-forwarded by the router; the proxy terminates TLS
+  itself). It validates the friend's credentials, dials the provider over TLS
+  and rewrites `AUTHINFO` upstream, so he can download articles with his own
+  client while the provider only ever sees our credentials.
+  `MAX_CONNECTIONS` caps concurrent sessions.
+- Both keys/credentials live in the SOPS-encrypted `nntp-share` Secret.
+
 ## Jellyfin hardware transcoding (NVIDIA NVENC)
 
 Jellyfin transcodes on the RTX A2000 in `ser-msa2cp1`. The pod requests
