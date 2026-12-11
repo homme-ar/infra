@@ -13,6 +13,9 @@ spec:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
       namespace: open-webui
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: kidctl
   to:
     - group: ""
       kind: Service

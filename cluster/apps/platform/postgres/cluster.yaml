@@ -122,3 +122,8 @@ spec:
         login: true
         passwordSecret:
           name: homebox-postgres-secret
+      - name: kidctl
+        ensure: present
+        login: true
+        passwordSecret:
+          name: kidctl-postgres-secret

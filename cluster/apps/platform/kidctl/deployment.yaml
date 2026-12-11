@@ -1,0 +1,142 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kidctl
+  namespace: kidctl
+  labels:
+    app.kubernetes.io/name: kidctl
+    app.kubernetes.io/component: server
+  annotations:
+    # Restarts the pod when kidctl-secret changes (SECRET_KEY, VAPID keys, ...):
+    # the values are consumed as env vars, so a mounted-Secret reload never
+    # happens on its own.
+    reloader.stakater.com/auto: "true"
+spec:
+  replicas: 1
+  # Single writer with a RWO Longhorn PVC: Recreate releases the volume before
+  # the new pod attaches it, avoiding multi-attach errors.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kidctl
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kidctl
+    spec:
+      # The upstream image runs as uid 10001 / gid 999 (kidctl:kidctl) and
+      # writes only /data; the group IDs make the Longhorn volume and the /tmp
+      # emptyDir writable for it.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 999
+        fsGroup: 999
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kidctl
+          # Official upstream server image (built and signed by the KidCTL
+          # project's release workflow). Renovate bumps the pin.
+          image: ghcr.io/adriannoss/kidctl:0.53.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          env:
+            # Public address baked into links, emails, Web Push payloads and
+            # the agents' server URL. Must match the HTTPRoute hostname.
+            - name: BASE_URL
+              value: "https://kidctl-adm.${CLUSTER_DOMAIN}"
+            # One family per server (self-hosted mode); no registration, no
+            # operator/billing area.
+            - name: KIDCTL_MODE
+              value: single
+            # Time zone for daily allowances and allowed hours.
+            - name: TZ_HOME
+              value: America/Argentina/Buenos_Aires
+            # Hashes session/device tokens. Rotating it forces every device to
+            # be paired again (see docs/KIDCTL.md).
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: kidctl-secret
+                  key: SECRET_KEY
+            # Master key for the per-family encryption. Without it the
+            # encrypted data cannot be restored, not even from a backup.
+            - name: KIDCTL_MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: kidctl-secret
+                  key: KIDCTL_MASTER_KEY
+            # Shared CNPG cluster (cluster/apps/platform/postgres/).
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: kidctl-secret
+                  key: DATABASE_URL
+            # Web Push (chat, requests, alerts on the parents' phones).
+            - name: VAPID_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: kidctl-secret
+                  key: VAPID_PRIVATE_KEY
+            - name: VAPID_PUBLIC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: kidctl-secret
+                  key: VAPID_PUBLIC_KEY
+            # Contact for the Web Push protocol (RFC 8292). Kept out of git:
+            # Flux substitutes the real address from cluster-vars-private.
+            - name: VAPID_SUBJECT
+              value: "mailto:${ACME_EMAIL}"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 50m
+              memory: 192Mi
+            limits:
+              cpu: 500m
+              memory: 1Gi
+          # /healthz is a plain liveness endpoint (no DB dependency); the
+          # startup probe gives the initial Alembic migration time to finish.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 36
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: kidctl-data
+        - name: tmp
+          emptyDir: {}

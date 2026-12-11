@@ -1,0 +1,13 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: kidctl
+  namespace: postgres
+spec:
+  # Target CNPG cluster (shared with Authelia, Home Assistant, n8n and Homebox).
+  cluster:
+    name: postgres
+  # Database name inside PostgreSQL — consumed by KidCTL in cluster/apps/platform/kidctl/.
+  name: kidctl
+  # Role that owns this database (declared in cluster.yaml under managed.roles).
+  owner: kidctl

@@ -110,6 +110,7 @@ spec:
             { matchFileNames: ['cluster/apps/platform/homepage/**'], groupName: 'homepage', groupSlug: 'homepage' },
             { matchFileNames: ['cluster/apps/platform/index/**'], groupName: 'index', groupSlug: 'index' },
             { matchFileNames: ['cluster/apps/platform/ittools/**'], groupName: 'ittools', groupSlug: 'ittools' },
+            { matchFileNames: ['cluster/apps/platform/kidctl/**'], groupName: 'kidctl', groupSlug: 'kidctl' },
             { matchFileNames: ['cluster/apps/platform/librespeed/**'], groupName: 'librespeed', groupSlug: 'librespeed' },
             { matchFileNames: ['cluster/apps/platform/n8n/**'], groupName: 'n8n', groupSlug: 'n8n' },
             { matchFileNames: ['cluster/apps/platform/ntfy/**'], groupName: 'ntfy', groupSlug: 'ntfy' },

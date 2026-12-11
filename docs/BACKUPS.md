@@ -23,7 +23,7 @@ directories on the QNAP.
 
 | Workload | Storage | Backup | Retention |
 |---|---|---|---|
-| App configs (media stack, n8n, vaultwarden, home-assistant, esphome, mosquitto, ntfy-auth, waha-sessions) | SC `longhorn` | Longhorn RecurringJob → NFS | 7 daily + 4 weekly |
+| App configs (media stack, n8n, vaultwarden, home-assistant, esphome, mosquitto, ntfy-auth, waha-sessions, kidctl `/data`) | SC `longhorn` | Longhorn RecurringJob → NFS | 7 daily + 4 weekly |
 | `ntfy-cache`, `waha-media` | SC `longhorn` | **None** (regenerable) | — |
 | Observability (prometheus TSDB, grafana, alertmanager) | SC `longhorn-singlenode` | Longhorn RecurringJob → NFS | 7 daily + 4 weekly |
 | PostgreSQL (CNPG) | SC `longhorn-singlenode` | CNPG → S3 (versitygw) → NFS. Weekly base + continuous WAL | 30 days (PITR) |

@@ -1,0 +1,74 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: kidctl
+  namespace: kidctl
+  annotations:
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/href: "https://kidctl-adm.${CLUSTER_DOMAIN}"
+    gethomepage.dev/group: Tools
+    gethomepage.dev/weight: "40"
+    gethomepage.dev/name: KidCTL
+    # Not in dashboard-icons; homepage accepts an absolute URL.
+    gethomepage.dev/icon: https://kidctl.de/img/icon-192.png
+    gethomepage.dev/description: Parental control (screen time, apps, web filter)
+spec:
+  parentRefs:
+    - name: envoy-gateway
+      namespace: kube-system
+      sectionName: https
+  hostnames:
+    - "kidctl-adm.${CLUSTER_DOMAIN}"
+  rules:
+    # Machine endpoints stay OUTSIDE Authelia: the children's computers
+    # authenticate with their own per-device bearer token (GET /api/v1/lists/<id>,
+    # WS /api/v1/ws, POST /api/v1/enroll) and download packages from /repo/;
+    # they cannot complete an SSO flow. Gateway API resolves the longest path
+    # prefix first, so these matches win over the "/" rule below.
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api
+        - path:
+            type: PathPrefix
+            value: /repo
+        - path:
+            type: PathPrefix
+            value: /.well-known
+      backendRefs:
+        - name: kidctl
+          port: 80
+    # Everything else (parent web UI, KidCTL's own TOTP login, static assets,
+    # package download page) requires a valid Authelia session.
+    - filters:
+        - type: ExternalAuth
+          externalAuth:
+            backendRef:
+              group: ""
+              kind: Service
+              name: authelia
+              namespace: authelia
+              port: 80
+            protocol: HTTP
+            http:
+              path: /api/authz/ext-authz/
+              allowedHeaders:
+                - cookie
+                - authorization
+                - x-forwarded-proto
+                - x-forwarded-host
+                - x-forwarded-uri
+                - x-forwarded-for
+                - accept
+              allowedResponseHeaders:
+                - remote-user
+                - remote-groups
+                - remote-name
+                - remote-email
+      matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: kidctl
+          port: 80
