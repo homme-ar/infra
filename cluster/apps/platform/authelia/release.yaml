@@ -33,6 +33,12 @@ spec:
       replicas: 1
       strategy:
         type: Recreate
+      # The users database is mounted with subPath, so a new users_database.yml
+      # in authelia-secret never reaches the running pod on its own. The chart
+      # copies pod.annotations to the Deployment metadata, where Reloader picks
+      # it up and restarts Authelia when the Secret changes.
+      annotations:
+        reloader.stakater.com/auto: "true"
       extraVolumes:
         - name: authelia-users
           secret:
