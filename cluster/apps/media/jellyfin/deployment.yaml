@@ -93,7 +93,7 @@ spec:
         # from the UI, so deleting them is safe. Runs as a sidecar because the
         # RWO Longhorn PVC cannot be mounted by a separate CronJob pod.
         - name: livetv-guide-prune
-          image: alpine:3.24
+          image: alpine:3.25
           imagePullPolicy: IfNotPresent
           command:
             - /bin/sh
