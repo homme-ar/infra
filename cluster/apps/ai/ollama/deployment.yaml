@@ -25,7 +25,7 @@ spec:
       runtimeClassName: nvidia
       containers:
         - name: ollama
-          image: ollama/ollama:0.40.19
+          image: ollama/ollama:0.40.22
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
