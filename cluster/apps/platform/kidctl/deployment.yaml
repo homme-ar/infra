@@ -40,7 +40,7 @@ spec:
         - name: kidctl
           # Official upstream server image (built and signed by the KidCTL
           # project's release workflow). Renovate bumps the pin.
-          image: ghcr.io/adriannoss/kidctl:0.53.0
+          image: ghcr.io/adriannoss/kidctl:0.53.1
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
