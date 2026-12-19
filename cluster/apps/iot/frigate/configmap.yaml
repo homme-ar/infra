@@ -42,11 +42,13 @@ data:
       path: /config/model_cache/yolov9-s-relu6-best_320_int8_edgetpu.tflite
       labelmap_path: /config/model_cache/labels-coco17.txt
 
-    # Intel N100 iGPU (VA-API) for ffmpeg decode of the detect streams. The
-    # Duo 3 rotation/transcode is separate: it runs in go2rtc with Quick Sync
-    # (see the go2rtc section below).
+    # Detect streams are small extern H.264 streams; decode them on the CPU
+    # and reserve the N100 iGPU for the Duo 3 Quick Sync transcode. VA-API
+    # detect decode alongside the QSV transcode produced hwdownload surface
+    # sync errors, so hwaccel is disabled for Frigate's ffmpeg processes. The
+    # main streams are recorded with stream copy and need no decode.
     ffmpeg:
-      hwaccel_args: preset-vaapi
+      hwaccel_args: []
 
     # The Gateway terminates TLS publicly; keep the internal authenticated
     # port 8971 as plain HTTP so the HTTPRoute backend does not hit Frigate's
