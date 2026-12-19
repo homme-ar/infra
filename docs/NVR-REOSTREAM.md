@@ -19,13 +19,20 @@ Stream names in go2rtc match the camera names in Frigate (`fre_cam1` …
 working unchanged. For every camera:
 
 ```
-go2rtc <cam>       <- reostream <cam> (main) + reostream <cam>_opus
+go2rtc <cam>       <- reostream <cam> (or QSV transcode for pag_cam1)
+                    + reostream <cam>_opus + reostream <cam>_extern
 go2rtc <cam>_sub   <- reostream <cam>_extern + reostream <cam>_opus
 ```
 
 `_opus` is reostream's on-demand Opus feed for WebRTC live audio and two-way
 talk echo handling. `_extern` is the camera's balanced H.264 stream (the same
-stream the old FLV setup used for detection).
+stream the old FLV setup used for detection). **All five cameras have a
+speaker**, so every Main stream also lists `<cam>_extern`: it supplies the
+ONVIF backchannel that makes Frigate's talk button appear (`audio, sendonly`
+on one of the live stream's go2rtc producers) and gives WebRTC an H.264 source
+when the main is H.265. The extern stream is already open for detection, so
+this adds no camera session. On the H.264 mains the main source already has
+the backchannel; the Duo 3 transcode is one-way and needs extern for it.
 
 ## Duo 3 rotation (the only transcode)
 
@@ -56,11 +63,12 @@ ffmpeg:rtsp://…@reostream.reostream.svc.cluster.local:8561/pag_cam1
   Detect and live `Sub` keep using the camera's upright `extern` stream.
 - **Two-way talk on `Main`**: the ffmpeg transcode is one-way and cannot carry
   the camera's backchannel, so the `pag_cam1` go2rtc stream also lists
-  reostream's upright `pag_cam1_extern` as a second source. Video/audio still
-  come from the transcode; the microphone track goes to the extern source's
-  ONVIF backchannel (`audio, sendonly, OPUS/PCMU/PCMA/L16`). Frigate decides
-  talk availability from the selected live stream's go2rtc producers, so
-  `pag_cam1` Main now reports two-way audio. The extern stream is already open
+  reostream's upright `pag_cam1_extern` (backchannel/H.264 fallback) and
+  `pag_cam1_opus` (WebRTC audio). Video/audio still come from the transcode;
+  the microphone track goes to the extern source's ONVIF backchannel (`audio,
+  sendonly, OPUS/PCMU/PCMA/L16`). Frigate decides talk availability from the
+  selected live stream's go2rtc producers, so `pag_cam1` Main reports two-way
+  audio exactly like the other four cameras. The extern stream is already open
   for detection, so this costs no extra camera session; if the transcode fails,
   go2rtc falls back to the upright 2560×720 extern. Without that second source
   the transcode only advertised `video/audio recvonly`, which is why Frigate

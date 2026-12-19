@@ -120,10 +120,16 @@ data:
     # only camera source. It pulls each camera over Reolink's own protocol and
     # serves RTSP, so no camera RTSP/HTTP-FLV server is in the path. Stream
     # names match the camera names for the Frigate UI and the Home Assistant
-    # Advanced Camera Card. Each stream pairs with reostream's on-demand Opus
-    # feed (<cam>_opus) so WebRTC live view gets browser audio and the
-    # doorbell's talk echo is cancelled. Detect uses the camera's balanced
-    # H.264 extern stream, as the old FLV setup did.
+    # Advanced Camera Card. Every Main stream is (main or transcode) plus
+    # reostream's on-demand Opus feed (<cam>_opus) and the camera's upright
+    # extern stream (<cam>_extern). The extern source supplies the ONVIF
+    # backchannel for two-way talk - Frigate only shows the talk button when
+    # the selected live stream's go2rtc producers include audio, sendonly -
+    # and a WebRTC-compatible H.264 fallback for the H.265/transcoded mains.
+    # Detect uses the same extern stream, as the old FLV setup did. <cam>_sub
+    # is extern + opus. All five cameras have a speaker, so all Main streams
+    # carry the extern backchannel; for H.264 mains the main source already
+    # has it too, while the pag_cam1 transcode is one-way and depends on extern.
     #
     # pag_cam1 (Duo 3 PoE) is the only camera that needs transcoding: its full
     # 7680x2160 main is encoded sideways (2160x7680) by the camera. go2rtc
@@ -140,18 +146,21 @@ data:
         fre_cam1:
           - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/fre_cam1"
           - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/fre_cam1_opus"
+          - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/fre_cam1_extern"
         fre_cam1_sub:
           - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/fre_cam1_extern"
           - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/fre_cam1_opus"
         fre_cam2:
           - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/fre_cam2"
           - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/fre_cam2_opus"
+          - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/fre_cam2_extern"
         fre_cam2_sub:
           - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/fre_cam2_extern"
           - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/fre_cam2_opus"
         fre_cam3:
           - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/fre_cam3"
           - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/fre_cam3_opus"
+          - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/fre_cam3_extern"
         fre_cam3_sub:
           - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/fre_cam3_extern"
           - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/fre_cam3_opus"
@@ -162,14 +171,17 @@ data:
           # video/audio from the transcode and routes the microphone track to
           # this source's ONVIF backchannel, so Frigate's talk button appears
           # for pag_cam1 Main too (the extern stream is already active for
-          # detection; no extra camera session).
+          # detection; no extra camera session). _opus supplies WebRTC audio
+          # when talk switches the player to WebRTC/H.264 extern.
           - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/pag_cam1_extern"
+          - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/pag_cam1_opus"
         pag_cam1_sub:
           - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/pag_cam1_extern"
           - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/pag_cam1_opus"
         pag_cam2:
           - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/pag_cam2"
           - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/pag_cam2_opus"
+          - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/pag_cam2_extern"
         pag_cam2_sub:
           - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/pag_cam2_extern"
           - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/pag_cam2_opus"
