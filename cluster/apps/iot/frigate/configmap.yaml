@@ -157,6 +157,13 @@ data:
           - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/fre_cam3_opus"
         pag_cam1:
           - "ffmpeg:rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/pag_cam1#input=qsvinput#raw=-vf vpp_qsv=transpose=2#video=-c:v hevc_qsv -preset:v veryfast -low_power:v 1 -async_depth:v 8 -b:v 16M -maxrate:v 16M -bufsize:v 24M -g:v 40 -bf:v 0#audio=copy"
+          # The ffmpeg transcode is one-way and cannot carry a backchannel.
+          # Pair it with reostream's upright extern stream: go2rtc takes
+          # video/audio from the transcode and routes the microphone track to
+          # this source's ONVIF backchannel, so Frigate's talk button appears
+          # for pag_cam1 Main too (the extern stream is already active for
+          # detection; no extra camera session).
+          - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/pag_cam1_extern"
         pag_cam1_sub:
           - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/pag_cam1_extern"
           - "rtsp://{FRIGATE_REOSTREAM_RTSP_USER}:{FRIGATE_REOSTREAM_RTSP_PASSWORD}@reostream.reostream.svc.cluster.local:8561/pag_cam1_opus"

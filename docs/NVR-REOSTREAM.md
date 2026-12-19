@@ -54,6 +54,18 @@ ffmpeg:rtsp://…@reostream.reostream.svc.cluster.local:8561/pag_cam1
 - Output: **7680×2160 HEVC, 20 fps, ~16 Mbps, AAC copy**, upright.
 - Frigate records that restream with the normal `generic-audio-copy` preset.
   Detect and live `Sub` keep using the camera's upright `extern` stream.
+- **Two-way talk on `Main`**: the ffmpeg transcode is one-way and cannot carry
+  the camera's backchannel, so the `pag_cam1` go2rtc stream also lists
+  reostream's upright `pag_cam1_extern` as a second source. Video/audio still
+  come from the transcode; the microphone track goes to the extern source's
+  ONVIF backchannel (`audio, sendonly, OPUS/PCMU/PCMA/L16`). Frigate decides
+  talk availability from the selected live stream's go2rtc producers, so
+  `pag_cam1` Main now reports two-way audio. The extern stream is already open
+  for detection, so this costs no extra camera session; if the transcode fails,
+  go2rtc falls back to the upright 2560×720 extern. Without that second source
+  the transcode only advertised `video/audio recvonly`, which is why Frigate
+  showed *Two-way talk unavailable for this stream* on `pag_cam1` Main while
+  all other cameras (and `pag_cam1` Sub) had it.
 - Measured on the N100 with the camera at native 7680×2160/20 fps: the QSV
   path makes ~23 fps during encode, ~0.2 core of CPU for ffmpeg plus GPU
   decode/encode; the first frame takes ~4 s to appear (transcode start).
