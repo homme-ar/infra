@@ -1,0 +1,181 @@
+# Reolink → reostream → Frigate (NVR video path)
+
+The five Reolink cameras are no longer read from their own RTSP/HTTP-FLV
+servers. A small `reostream` deployment pulls each camera over Reolink's
+Baichuan protocol (TCP 9000) and serves RTSP to Frigate's bundled go2rtc. This
+removed the RTSP/FLV instability that forced the cameras to be run at reduced
+resolution and frame rate.
+
+## Components
+
+| Component | Location | Role |
+|---|---|---|
+| `reostream` | `cluster/apps/iot/reostream/` (namespace `reostream`, pinned to `ser-n100wk1`) | Baichuan → authenticated RTSP 8561 + HTTP MPEG-TS 8560. One connection per camera stream; no decode/re-encode. |
+| go2rtc | bundled in Frigate (`ghcr.io/blakeblackshear/frigate:0.18.4`, ffmpeg 8.0) | Restreams reostream's RTSP to Frigate/live view; runs the **only** transcode (Duo 3 rotation). |
+| Frigate | `cluster/apps/iot/frigate/` | Records main streams (stream copy), detects on extern streams, MQTT/HA, UI. |
+
+Stream names in go2rtc match the camera names in Frigate (`fre_cam1` …
+`pag_cam2`) so the Frigate UI and the Home Assistant Advanced Camera Card keep
+working unchanged. For every camera:
+
+```
+go2rtc <cam>       <- reostream <cam> (main) + reostream <cam>_opus
+go2rtc <cam>_sub   <- reostream <cam>_extern + reostream <cam>_opus
+```
+
+`_opus` is reostream's on-demand Opus feed for WebRTC live audio and two-way
+talk echo handling. `_extern` is the camera's balanced H.264 stream (the same
+stream the old FLV setup used for detection).
+
+## Duo 3 rotation (the only transcode)
+
+The Duo 3 PoE delivers its full **7680×2160** main picture turned 90°: the
+encoded frames are **2160×7680** (sideways). reostream passes that through
+unchanged and logs the orientation. Its `rotate` option only adds an H.265
+display-orientation SEI, which ffmpeg decode honours but recordings/browsers
+ignore, so it is not used here.
+
+Instead, go2rtc runs one hardware transcode for `pag_cam1` only:
+
+```
+ffmpeg:rtsp://…@reostream.reostream.svc.cluster.local:8561/pag_cam1
+  #input=qsvinput
+  #raw=-vf vpp_qsv=transpose=2
+  #video=-c:v hevc_qsv -preset:v veryfast -low_power:v 1 -async_depth:v 8
+         -b:v 16M -maxrate:v 16M -bufsize:v 24M -g:v 40 -bf:v 0
+  #audio=copy
+```
+
+- `qsvinput` is a go2rtc ffmpeg input template defined under
+  `go2rtc.ffmpeg` in Frigate's config. Frigate keeps custom templates and
+  forces its own ffmpeg binary; it only rejects such additions through the
+  config API.
+- `vpp_qsv=transpose=2` rotates 90° counter-clockwise (the upright direction).
+- Output: **7680×2160 HEVC, 20 fps, ~16 Mbps, AAC copy**, upright.
+- Frigate records that restream with the normal `generic-audio-copy` preset.
+  Detect and live `Sub` keep using the camera's upright `extern` stream.
+- Measured on the N100 with the camera at native 7680×2160/20 fps: the QSV
+  path makes ~23 fps during encode, ~0.2 core of CPU for ffmpeg plus GPU
+  decode/encode; the first frame takes ~4 s to appear (transcode start).
+  The N100 iGPU is at ~55–60 % and `reostream` itself is ~0.25 core / ~50 MiB.
+
+### Why Frigate detects on CPU, not VA-API
+
+Running VA-API detect decoders alongside the QSV transcode caused
+`AVHWFramesContext Failed to sync surface` / `hwdownload` errors and detect
+ffmpeg restarts. The detect streams are small extern H.264 streams (896×512 –
+2560×720), so `ffmpeg.hwaccel_args` is `[]` in `configmap.yaml`: Frigate
+decodes them on the CPU and reserves the iGPU for the Duo 3 transcode. Measured
+software decode is ~0.4 core total at 20 fps; the `/dev/dri` hostPath stays
+for go2rtc's QSV transcode (and is still required by the pod).
+
+If the 16 MP HEVC main is too heavy to play in a browser or the GPU cannot keep
+up, lower the target in the go2rtc source (and consider H.264 instead of HEVC):
+
+- `raw=-vf vpp_qsv=transpose=2,scale_qsv=w=5120:h=1440` → 5120×1440 HEVC
+  (~7.4 MP; measured ~23 fps encode on the N100).
+- `raw=-vf vpp_qsv=transpose=2,scale_qsv=w=3840:h=1080` and
+  `video=-c:v h264_qsv …` → 3840×1080 H.264 (browser-compatible; measured
+  ~26 fps encode).
+- 16 MP H.264 is not possible: H.264 encoders top out at 4096 px wide.
+
+The Duo 3 can also be left at **4096×1152 upright** and use no transcode at
+all (camera main at 20 fps); that is the fallback if the iGPU path is not
+wanted. Do not run the transcode and another main transcode in parallel.
+
+## Camera settings (not in git)
+
+Camera settings live in the Reolink cameras, not in this repository. Current
+settings after the cutover (restore in the Reolink app or via the camera CGI
+API):
+
+| Camera | Model | Main | Main bitrate | Detect stream |
+|---|---|---|---|---|
+| `fre_cam1` | Doorbell PoE (D340P) | 2560×1920 H.264 @ 20 fps | 6144 kbps | extern 896×672 H.264 @ 20 fps |
+| `fre_cam2` | RLC-811A (H.264 main) | 3840×2160 H.264 @ 25 fps | 8192 kbps | extern 896×512 H.264 @ 20 fps |
+| `fre_cam3` | RLC-811A (H.264 main) | 3840×2160 H.264 @ 25 fps | 8192 kbps | extern 896×512 H.264 @ 20 fps |
+| `pag_cam1` | Duo 3 PoE | 7680×2160 H.265 @ 20 fps | 10240 kbps | extern 2560×720 H.264 @ 20 fps |
+| `pag_cam2` | Duo 2 PoE | 4608×1728 H.265 @ 20 fps | 10240 kbps | extern 1536×576 H.264 @ 15 fps |
+
+Set **Frame Rate Mode = Constant** in the Reolink app for each camera: on Auto
+the camera may halve its frame rate in low light. In the Reolink app the Duo 3
+main resolution option that is upright without transcoding is **4096×1152**;
+the full 7680×2160 option is the sideways one. The Reolink Duo 2's sub stream
+setting controls its extern/detect frame rate (4 → 15 fps raised detection from
+~4 to ~15 fps).
+
+A camera serves its main stream to at most **two viewers**. Do not point the
+old go2rtc sources and reostream at the same camera at the same time (and keep
+the Reolink app/HA Reolink integration in mind during talk tests); otherwise
+the third main session is refused.
+
+## Deployment and secrets
+
+- New namespace `reostream`, enforcing the restricted Pod Security Standard.
+- `reostream-config` ConfigMap: read-only TOML, camera IPs from
+  `${CAMERA_IP_n}` and credentials via `$ENV` references. The control page,
+  ONVIF, MQTT/Frigate events, FTP and HomeKit are intentionally disabled.
+- `reostream-secret` (SOPS): camera credentials and the RTSP login for
+  reostream. `frigate-secret` (SOPS) also stores
+  `FRIGATE_REOSTREAM_RTSP_USER`/`FRIGATE_REOSTREAM_RTSP_PASSWORD`; Frigate's
+  `{FRIGATE_*}` placeholders resolve only names with the `FRIGATE_` prefix.
+- `reostream` RTSP requires that login; the Service is ClusterIP-only. There
+  is no HTTPRoute and no Gateway exposure.
+- `reostream` is single-replica, `strategy: Recreate`, uid 65532,
+  `terminationGracePeriodSeconds: 30`, with a 30 s SIGTERM clean shutdown so
+  it can send stream-stop messages. A hard kill/node crash can leave cameras
+  refusing a stream for minutes.
+- The image is pinned to `v0.2.22` plus its index digest. Renovate groups the
+  directory; do not auto-merge while the project is still releasing quickly.
+
+## Verification
+
+```bash
+export KUBECONFIG="talos/clusterconfig/kubeconfig"
+
+kubectl -n reostream get pods -o wide
+kubectl -n reostream logs deploy/reostream --tail=20
+
+# reostream per-stream health (fps, bitrate, restarts, last_error)
+kubectl -n frigate exec deploy/frigate -- \
+  wget -qO- http://reostream.reostream.svc.cluster.local:8560/api/status
+
+# go2rtc live view/talk metadata and Frigate stats
+kubectl -n frigate exec deploy/frigate -- \
+  wget -qO- http://127.0.0.1:1984/api/streams
+kubectl -n frigate exec deploy/frigate -- \
+  wget -qO- http://127.0.0.1:5000/api/stats
+
+# Latest recording segment (expect 7680x2160 hevc, 20/1, ~10 s, ~16 Mbps)
+kubectl -n frigate exec deploy/frigate -- sh -c \
+  'f=$(ls -1t /media/frigate/recordings/$(date +%Y-%m-%d)/*/pag_cam1/*.mp4 | head -1); \
+   /usr/lib/ffmpeg/8.0/bin/ffprobe -v error -show_entries \
+   stream=codec_name,width,height,r_frame_rate -show_entries \
+   format=duration,bit_rate -of compact=p=0 "$f"'
+```
+
+Healthy state: all five cameras `connection_quality: excellent`, zero
+reconnects/stalls, zero detect ffmpeg errors, reostream streams at the camera
+fps with `restarts: 0`, and `go2rtc` `fre_cam1` producer media including
+`audio, sendonly, OPUS/48000/2, PCMU/8000, PCMA/8000, L16/16000` (talk
+backchannel available). Full 16 MP H.265 playback in the Frigate UI depends on
+the browser's HEVC support; live `Sub` is the upright 2560×720 H.264 extern
+stream.
+
+## Rollback
+
+The previous direct-camera go2rtc sources and the VA-API detect setting are in
+git history before commit `33c959a`. To roll back:
+
+1. Revert the Frigate config/secret commits (go2rtc sources back to
+   FLV/RTSP, restore `hwaccel_args: preset-vaapi` and `apple_compatibility` on
+   the 811A if needed).
+2. Optionally delete `cluster/apps/iot/reostream/` and its entry in
+   `cluster/apps/iot/kustomization.yaml`.
+3. Reconcile Flux. Give the cameras time to release sessions before pointing
+   the old sources back; never run old and new main pulls in parallel.
+4. Restore the camera main settings if desired (4096×1152 on the Duo 3 if
+   going back to no transcode).
+
+`reostream` is a single pod for all cameras; a restart interrupts all streams
+briefly. Keep the old go2rtc block in git history as the escape hatch.
