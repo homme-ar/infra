@@ -66,6 +66,9 @@ spec:
             - name: rtsp
               containerPort: 8561
               protocol: TCP
+            - name: control
+              containerPort: 8562
+              protocol: TCP
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

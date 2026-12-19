@@ -1,0 +1,58 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: reostream
+  namespace: reostream
+  annotations:
+    gethomepage.dev/enabled: "true"
+    gethomepage.dev/href: "https://reostream-adm.${CLUSTER_DOMAIN}"
+    gethomepage.dev/group: IoT
+    gethomepage.dev/weight: "60"
+    gethomepage.dev/name: reostream
+    # No reostream logo in dashboard-icons; an MDI icon is accepted by homepage.
+    gethomepage.dev/icon: mdi-cctv
+    gethomepage.dev/description: Reolink Baichuan proxy admin
+spec:
+  parentRefs:
+    - name: envoy-gateway
+      namespace: kube-system
+      sectionName: https
+  hostnames:
+    - "reostream-adm.${CLUSTER_DOMAIN}"
+  rules:
+    # Authelia is the outer gate; reostream's control page still asks for its
+    # own password (REOSTREAM_CONTROL_PASSWORD), because the page can change
+    # camera settings. The page's live view uses /stream/ on this same port
+    # and talk uses a WebSocket on this host, so both stay on 8562.
+    - filters:
+        - type: ExternalAuth
+          externalAuth:
+            backendRef:
+              group: ""
+              kind: Service
+              name: authelia
+              namespace: authelia
+              port: 80
+            protocol: HTTP
+            http:
+              path: /api/authz/ext-authz/
+              allowedHeaders:
+                - cookie
+                - authorization
+                - x-forwarded-proto
+                - x-forwarded-host
+                - x-forwarded-uri
+                - x-forwarded-for
+                - accept
+              allowedResponseHeaders:
+                - remote-user
+                - remote-groups
+                - remote-name
+                - remote-email
+      matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: reostream
+          port: 8562

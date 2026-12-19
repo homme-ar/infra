@@ -21,3 +21,9 @@ spec:
       port: 8561
       targetPort: rtsp
       protocol: TCP
+    # Operator page, reached only through the reostream-adm HTTPRoute (Authelia
+    # + reostream's own login). Never exposed by a LoadBalancer or hostPort.
+    - name: control
+      port: 8562
+      targetPort: control
+      protocol: TCP

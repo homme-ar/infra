@@ -16,6 +16,9 @@ spec:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
       namespace: kidctl
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: reostream
   to:
     - group: ""
       kind: Service

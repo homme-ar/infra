@@ -118,14 +118,37 @@ the third main session is refused.
 
 - New namespace `reostream`, enforcing the restricted Pod Security Standard.
 - `reostream-config` ConfigMap: read-only TOML, camera IPs from
-  `${CAMERA_IP_n}` and credentials via `$ENV` references. The control page,
-  ONVIF, MQTT/Frigate events, FTP and HomeKit are intentionally disabled.
-- `reostream-secret` (SOPS): camera credentials and the RTSP login for
-  reostream. `frigate-secret` (SOPS) also stores
+  `${CAMERA_IP_n}` and credentials via `$ENV` references. The control page is
+  enabled; ONVIF, MQTT/Frigate events, FTP and HomeKit are intentionally
+  disabled.
+- `reostream-secret` (SOPS): camera credentials, the RTSP login and the
+  control-page password for reostream. `frigate-secret` (SOPS) also stores
   `FRIGATE_REOSTREAM_RTSP_USER`/`FRIGATE_REOSTREAM_RTSP_PASSWORD`; Frigate's
   `{FRIGATE_*}` placeholders resolve only names with the `FRIGATE_` prefix.
-- `reostream` RTSP requires that login; the Service is ClusterIP-only. There
-  is no HTTPRoute and no Gateway exposure.
+- `reostream` RTSP requires that login. The Service is ClusterIP-only; the
+  only route through the Gateway is the admin page on port 8562 (see below).
+  RTSP 8561 is never exposed outside the cluster.
+- **Admin page** at `https://reostream-adm.${CLUSTER_DOMAIN}/` (HTTPRoute in
+  `cluster/apps/iot/reostream/httproute.yaml`). It is behind Authelia like
+  the other `*-adm` services, and reostream asks for its own control password
+  as a second gate because the page can change camera settings. Read it with:
+
+  ```bash
+  sops -d --extract '["stringData"]["REOSTREAM_CONTROL_PASSWORD"]' \
+    cluster/apps/iot/reostream/secret.yaml
+  ```
+
+  The route is in Authelia's `reference-grant-2.yaml` (the main grant is at
+  its 16-entry cap). Because `config.toml` is GitOps-owned and read-only, the
+  page's status, live view, logs and per-camera settings work, while actions
+  that rewrite `config.toml` (adding/removing a camera, light/sound rules)
+  fail; add cameras in git instead. The control page's live view uses
+  `/stream/` on the same 8562 origin and talk uses a WebSocket on the same
+  host, so both work through the Gateway without extra ports.
+- **Homepage**: the reostream card is auto-discovered from the HTTPRoute
+  annotations (IoT group, weight 60, `mdi-cctv`). Frigate is also
+  auto-discovered from its route and now carries the `frigate` widget
+  (cameras/uptime/version + recent events) using the in-cluster Service.
 - Credential rotation: the camera login lives in `reostream-secret` (and the
   legacy copy in `frigate-secret` if the direct-camera fallback is kept); the
   reostream RTSP login must match between `reostream-secret` and

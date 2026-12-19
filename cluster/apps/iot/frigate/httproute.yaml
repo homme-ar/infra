@@ -11,6 +11,12 @@ metadata:
     gethomepage.dev/name: Frigate
     gethomepage.dev/icon: frigate.png
     gethomepage.dev/description: NVR with Coral TPU object detection
+    # Cameras / uptime / version plus recent events. The widget calls the
+    # Frigate API through the cluster Service; auth is disabled in config.yml
+    # because Authelia is the only ingress door.
+    gethomepage.dev/widget.type: "frigate"
+    gethomepage.dev/widget.url: "http://frigate.frigate"
+    gethomepage.dev/widget.enableRecentEvents: "true"
 spec:
   parentRefs:
     - name: envoy-gateway
