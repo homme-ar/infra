@@ -97,6 +97,11 @@ API):
 | `pag_cam1` | Duo 3 PoE | 7680×2160 H.265 @ 20 fps | 10240 kbps | extern 2560×720 H.264 @ 20 fps |
 | `pag_cam2` | Duo 2 PoE | 4608×1728 H.265 @ 20 fps | 10240 kbps | extern 1536×576 H.264 @ 15 fps |
 
+Before the cutover every main stream was at **15 fps**: the Duo 3 main was
+4096×1152 H.265 8192 kbps, the 811A mains were 6144 kbps, the doorbell was
+4096 kbps, the Duo 2 main was 8192 kbps and all sub streams were 4 fps. Those
+are the settings to restore for a rollback to the old no-transcode setup.
+
 Set **Frame Rate Mode = Constant** in the Reolink app for each camera: on Auto
 the camera may halve its frame rate in low light. In the Reolink app the Duo 3
 main resolution option that is upright without transcoding is **4096×1152**;
