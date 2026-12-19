@@ -8,6 +8,14 @@ metadata:
     app.kubernetes.io/component: server
 data:
   config.yml: |
+    # Config schema version. Must match Frigate's CURRENT_CONFIG_VERSION
+    # (0.18-0 for Frigate 0.18.4). The config file is mounted read-only, so
+    # Frigate cannot write the migration marker itself; without it
+    # /api/config omits `version`, which makes the Home Assistant Frigate
+    # integration treat this server as pre-0.18 and use the removed
+    # /api/go2rtc/api/ws path (404 on WebRTC). Keep this in sync on upgrades.
+    version: "0.18-0"
+
     # MQTT (in-cluster Mosquitto): feeds the Home Assistant Frigate
     # integration — per-camera object sensors, review events and the
     # detect/record/snapshots switches. Dedicated `frigate` user, see the

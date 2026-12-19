@@ -232,6 +232,17 @@ with `Error opening stream (Operation timed out, rtsp://frigate.frigate:8554/...
 even though the Frigate API is reachable. Port 8554 is ClusterIP-only (go2rtc
 RTSP has no auth); never expose it through the Gateway.
 
+> Config schema version: `config.yml` is mounted read-only, so Frigate cannot
+> write its own migration marker. The ConfigMap therefore pins
+> `version: "0.18-0"` (Frigate's `CURRENT_CONFIG_VERSION` for 0.18.4). Without
+> it `/api/config` omits `version`, the HA Frigate integration's
+> `verify_frigate_version()` falls back to `0.14`, and its go2rtc WebSocket
+> proxy (used by the Sightline Frigate card for WebRTC and two-way audio) sends
+> requests to the removed `/api/go2rtc/api/ws` path → 404. With the version
+> present it routes to `/live/mse/api/ws`; `/live/webrtc/api/ws` is the
+> equivalent talkback path. Keep `version` in sync with the Frigate image on
+> upgrades (`CURRENT_CONFIG_VERSION` in Frigate's `frigate/util/config.py`).
+>
 > Note: `/api/events/summary` returns one grouped entry per unique event — with
 > roughly 48k retained events it is ~33 MB and can take 0.3–6 s (longer when
 > queried concurrently). HA's integration has a 10 s request timeout, so a few
