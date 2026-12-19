@@ -94,8 +94,14 @@ API):
 | `fre_cam1` | Doorbell PoE (D340P) | 2560×1920 H.264 @ 20 fps | 6144 kbps | extern 896×672 H.264 @ 20 fps |
 | `fre_cam2` | RLC-811A (H.264 main) | 3840×2160 H.264 @ 25 fps | 8192 kbps | extern 896×512 H.264 @ 20 fps |
 | `fre_cam3` | RLC-811A (H.264 main) | 3840×2160 H.264 @ 25 fps | 8192 kbps | extern 896×512 H.264 @ 20 fps |
-| `pag_cam1` | Duo 3 PoE | 7680×2160 H.265 @ 20 fps | 10240 kbps | extern 2560×720 H.264 @ 20 fps |
-| `pag_cam2` | Duo 2 PoE | 4608×1728 H.265 @ 20 fps | 10240 kbps | extern 1536×576 H.264 @ 15 fps |
+| `pag_cam1` | Duo 3 PoE | 7680×2160 H.265 @ 20 fps | 12288 kbps | extern 2560×720 H.264 @ 20 fps |
+| `pag_cam2` | Duo 2 PoE | 4608×1728 H.265 @ 20 fps | 10240 kbps | extern 1536×576 H.264 @ 20 fps |
+
+The sub streams are also at the cameras' maximum: doorbell and 811A sub are
+640×480 / 640×360 H.264 @ 15 fps (512 kbps), Duo 3 sub is 1536×432 H.264 @
+20 fps (2048 kbps), Duo 2 sub is 1536×576 H.264 @ 20 fps (2048 kbps). Detect
+still uses the extern stream, which on the Duo 2 follows the sub stream
+(frame rate 15 → 20 fps raised extern/detect accordingly).
 
 Before the cutover every main stream was at **15 fps**: the Duo 3 main was
 4096×1152 H.265 8192 kbps, the 811A mains were 6144 kbps, the doorbell was
