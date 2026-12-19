@@ -7,5 +7,6 @@ resources:
   - ha-mcp
   - home-assistant
   - mosquitto
+  - reostream
   - voice
   - zigbee2mqtt

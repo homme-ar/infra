@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: reostream
+  labels:
+    app.kubernetes.io/name: reostream
+    # The proxy runs non-root, without hostPath/USB, and satisfies the
+    # restricted Pod Security Standard; enforce it here rather than inheriting
+    # the cluster's baseline profile.
+    pod-security.kubernetes.io/enforce: restricted

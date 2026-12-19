@@ -1,0 +1,129 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reostream
+  namespace: reostream
+  labels:
+    app.kubernetes.io/name: reostream
+    app.kubernetes.io/component: proxy
+spec:
+  # Single replica: reostream holds one Baichuan session per camera stream, and
+  # two pods would fight over the cameras' limited main-viewer slots.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: reostream
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: reostream
+      annotations:
+        # Config is mounted via subPath; Reloader restarts the proxy when the
+        # ConfigMap/Secret change. The restart is a clean SIGTERM, which lets
+        # reostream send its stream-stop messages so cameras release sessions.
+        reloader.stakater.com/auto: "true"
+    spec:
+      # Same dedicated NVR node as Frigate: keeps camera traffic local and
+      # avoids crossing the cluster network for five 4K/H.265 streams.
+      nodeSelector:
+        role: nvr
+      tolerations:
+        - key: dedicated
+          operator: Equal
+          value: nvr
+          effect: NoSchedule
+      # reostream needs up to ~5 s to release camera sessions on SIGTERM; give
+      # it room so a replace/rollout does not leave cameras refusing streams.
+      terminationGracePeriodSeconds: 30
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: reostream
+          # Pinned release tag + multi-arch index digest (v0.2.22, 2026-12-18).
+          image: ghcr.io/volttech21/reostream:0.2.22@sha256:46aa30022481b27df73a8bd05d38676a3981a31a6ab9a2cb54e97a525224cf89
+          imagePullPolicy: IfNotPresent
+          args:
+            - -config
+            - /etc/reostream/config.toml
+          env:
+            - name: TZ
+              value: America/Argentina/Buenos_Aires
+          envFrom:
+            - secretRef:
+                name: reostream-secret
+          ports:
+            - name: http
+              containerPort: 8560
+              protocol: TCP
+            - name: rtsp
+              containerPort: 8561
+              protocol: TCP
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            # No decode/encode: reostream only repacketizes Baichuan frames.
+            # The N100 also runs Frigate and the Duo 3 Quick Sync transcode, so
+            # keep the proxy's footprint bounded and measure during the pilot.
+            requests:
+              cpu: 250m
+              memory: 128Mi
+            limits:
+              cpu: 2
+              memory: 512Mi
+          # /api/status reports process health only (it stays 200 when a
+          # camera is down); camera health is tracked per stream via /metrics.
+          livenessProbe:
+            httpGet:
+              path: /api/status
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /api/status
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          volumeMounts:
+            # Config is read-only GitOps state; the surrounding directory is
+            # writable for the small runtime state files reostream may keep
+            # next to its config (stills/uptime), without letting the proxy
+            # rewrite config.toml.
+            - name: state
+              mountPath: /etc/reostream
+            - name: config
+              mountPath: /etc/reostream/config.toml
+              subPath: config.toml
+              readOnly: true
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: reostream-config
+        - name: state
+          emptyDir: {}
+        - name: data
+          emptyDir: {}
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi

@@ -1,0 +1,80 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: reostream-config
+  namespace: reostream
+  labels:
+    app.kubernetes.io/name: reostream
+    app.kubernetes.io/component: proxy
+data:
+  config.toml: |
+    # Reolink Baichuan -> RTSP proxy in front of Frigate. GitOps owns this
+    # file: it is mounted read-only, so the optional control page is disabled
+    # and no camera can be edited from the proxy. Frigate's go2rtc consumes:
+    #   main   for record and live view
+    #   extern for detection (the camera's balanced H.264 stream, upright on
+    #          the Duo cameras)
+    #   _opus  on-demand Opus sound for WebRTC live view and talk echo handling
+    #
+    # Credentials use $ENV references so the ConfigMap stays public; the
+    # values come from the SOPS-encrypted reostream-secret. Camera IPs come
+    # from cluster-vars-private via Flux substitution.
+    listen = "0.0.0.0:8560"
+
+    [rtsp]
+    listen = "0.0.0.0:8561"
+    username = "$REOSTREAM_RTSP_USER"
+    password = "$REOSTREAM_RTSP_PASSWORD"
+
+    # Reolink Video Doorbell PoE (D340P): 2K main carries audio and the RTSP
+    # back channel for two-way talk; 896x672 extern is the detect stream.
+    [[camera]]
+    name = "fre_cam1"
+    address = "${CAMERA_IP_1}"
+    username = "$REOSTREAM_CAMERA_USER"
+    password = "$REOSTREAM_CAMERA_PASSWORD"
+    streams = ["main", "extern"]
+    rtsp = ["main", "extern"]
+
+    # Reolink RLC-811A #1 (4K; main configured as H.264 in the camera):
+    # 3840x2160 main for record/live; 896x512 extern for detection.
+    [[camera]]
+    name = "fre_cam2"
+    address = "${CAMERA_IP_2}"
+    username = "$REOSTREAM_CAMERA_USER"
+    password = "$REOSTREAM_CAMERA_PASSWORD"
+    streams = ["main", "extern"]
+    rtsp = ["main", "extern"]
+
+    # Reolink RLC-811A #2 (4K; main configured as H.264 in the camera):
+    # same split as fre_cam2.
+    [[camera]]
+    name = "fre_cam3"
+    address = "${CAMERA_IP_3}"
+    username = "$REOSTREAM_CAMERA_USER"
+    password = "$REOSTREAM_CAMERA_PASSWORD"
+    streams = ["main", "extern"]
+    rtsp = ["main", "extern"]
+
+    # Reolink Duo 3 PoE (16 MP): full 7680x2160 main. The camera encodes this
+    # full-resolution picture sideways (2160x7680); reostream passes it
+    # through unchanged and logs the orientation. Frigate's go2rtc rotates
+    # and re-encodes it upright with Quick Sync for pag_cam1; the 2560x720
+    # extern stream is upright and feeds detection and live Sub.
+    [[camera]]
+    name = "pag_cam1"
+    address = "${CAMERA_IP_4}"
+    username = "$REOSTREAM_CAMERA_USER"
+    password = "$REOSTREAM_CAMERA_PASSWORD"
+    streams = ["main", "extern"]
+    rtsp = ["main", "extern"]
+
+    # Reolink Duo 2 PoE (8 MP): 4608x1728 main for record/live; 1536x576
+    # extern for detection.
+    [[camera]]
+    name = "pag_cam2"
+    address = "${CAMERA_IP_5}"
+    username = "$REOSTREAM_CAMERA_USER"
+    password = "$REOSTREAM_CAMERA_PASSWORD"
+    streams = ["main", "extern"]
+    rtsp = ["main", "extern"]
