@@ -126,6 +126,11 @@ the third main session is refused.
   `{FRIGATE_*}` placeholders resolve only names with the `FRIGATE_` prefix.
 - `reostream` RTSP requires that login; the Service is ClusterIP-only. There
   is no HTTPRoute and no Gateway exposure.
+- Credential rotation: the camera login lives in `reostream-secret` (and the
+  legacy copy in `frigate-secret` if the direct-camera fallback is kept); the
+  reostream RTSP login must match between `reostream-secret` and
+  `frigate-secret` (`REOSTREAM_RTSP_*` vs `FRIGATE_REOSTREAM_RTSP_*`). Both
+  are SOPS files.
 - `reostream` is single-replica, `strategy: Recreate`, uid 65532,
   `terminationGracePeriodSeconds: 30`, with a 30 s SIGTERM clean shutdown so
   it can send stream-stop messages. A hard kill/node crash can leave cameras
