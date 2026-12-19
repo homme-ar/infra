@@ -201,6 +201,25 @@ backchannel available). Full 16 MP H.265 playback in the Frigate UI depends on
 the browser's HEVC support; live `Sub` is the upright 2560×720 H.264 extern
 stream.
 
+## Home Assistant integration
+
+The Home Assistant Frigate integration (HACS, v5.16.0 at the time of writing)
+connects to `http://frigate.frigate:80` for the API and builds camera stream
+URLs as `rtsp://frigate.frigate:8554/<go2rtc stream>`. The `frigate` Service
+therefore exposes both ports: `80` → Frigate API/UI (`8971` in the pod) and
+`8554` → go2rtc RTSP. Without the `8554` Service port, HA camera streams fail
+with `Error opening stream (Operation timed out, rtsp://frigate.frigate:8554/...)`
+even though the Frigate API is reachable. Port 8554 is ClusterIP-only (go2rtc
+RTSP has no auth); never expose it through the Gateway.
+
+> Note: `/api/events/summary` returns one grouped entry per unique event — with
+> roughly 48k retained events it is ~33 MB and can take 0.3–6 s (longer when
+> queried concurrently). HA's integration has a 10 s request timeout, so a few
+> `Timeout error fetching information .../api/events/summary` messages can
+> appear during an HA restart/reload while multiple refreshes overlap; they are
+> not a network or RTSP failure. If they become frequent, prune events/retention
+> or raise the integration timeout (outside this repo).
+
 ## Rollback
 
 The previous direct-camera go2rtc sources and the VA-API detect setting are in

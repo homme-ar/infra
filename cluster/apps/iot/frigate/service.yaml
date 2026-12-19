@@ -14,3 +14,10 @@ spec:
       port: 80
       targetPort: http
       protocol: TCP
+    # go2rtc RTSP, used by Home Assistant's Frigate integration for camera
+    # streams (it builds rtsp://<configured host>:8554/<stream>). ClusterIP
+    # only; go2rtc's RTSP has no auth, keep this port out of the Gateway.
+    - name: rtsp
+      port: 8554
+      targetPort: 8554
+      protocol: TCP
