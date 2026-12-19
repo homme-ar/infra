@@ -242,6 +242,9 @@ RTSP has no auth); never expose it through the Gateway.
 > present it routes to `/live/mse/api/ws`; `/live/webrtc/api/ws` is the
 > equivalent talkback path. Keep `version` in sync with the Frigate image on
 > upgrades (`CURRENT_CONFIG_VERSION` in Frigate's `frigate/util/config.py`).
+> Frigate still logs `Config file is read-only, unable to migrate config file.`
+> at startup because its migration check tests writability before comparing the
+> version; that warning is expected and harmless once `version` is pinned.
 >
 > Note: `/api/events/summary` returns one grouped entry per unique event — with
 > roughly 48k retained events it is ~33 MB and can take 0.3–6 s (longer when
