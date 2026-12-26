@@ -36,14 +36,26 @@
       dns = {
         bind_hosts = [ "0.0.0.0" ];
         port = 53;
+        # Use IP-literal DoH endpoints so the resolver never has to bootstrap
+        # the upstream hostnames through WAN-dependent DNS. Both certificates
+        # carry the IP SAN for their anycast address.
         upstream_dns = [
-          "https://dns.cloudflare-dns.com/dns-query"
-          "https://dns.google/dns-query"
+          "https://1.1.1.1/dns-query"
+          "https://8.8.8.8/dns-query"
         ];
         bootstrap_dns = [
           "1.1.1.1"
           "9.9.9.9"
         ];
+        # Local rewrites and cached answers must keep working during a WAN
+        # outage. AdGuard's default max_goroutines (300) is shared by all
+        # requests; stalled DoH queries can fill every slot and starve even
+        # local rewrites until clients time out. Allow more in-flight work,
+        # fail upstream attempts faster, and serve expired cache entries
+        # optimistically while trying to refresh them.
+        max_goroutines = 2000;
+        upstream_timeout = "3s";
+        cache_optimistic = true;
         # 4 MB cache, at least 10 minutes TTL.
         cache_size = 4194304;
         cache_ttl_min = 600;
