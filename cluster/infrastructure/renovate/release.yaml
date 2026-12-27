@@ -61,7 +61,7 @@ spec:
           requireConfig: 'ignored',
           // NOTE: temporarily unlimited to catch up on the backlog; set back to 5.
           prHourlyLimit: 0,
-          prConcurrentLimit: 10,
+          prConcurrentLimit: 30,
           dependencyDashboard: true,
           labels: ['dependencies'],
           // Default managerFilePatterns of these managers only cover files
